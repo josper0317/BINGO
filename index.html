@@ -156,14 +156,26 @@ $("host").onclick=()=>{
  const code=Array.from({length:5},()=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.random()*31|0]).join("");
  $("host").disabled=$("join").disabled=true; say("Creating room…");
  const peer=new Peer(PREFIX+code);
- peer.on("open",()=>{enter("hostBox");$("hostBar").hidden=false;say("Room code: "+code);roster()});
+ peer.on("open",()=>{
+  if(conn)return;
+  enter("hostBox");$("hostBar").hidden=false;enter("playBox");say("Room code: "+code);
+  const me={open:true,send:m=>{if(m.type!=="calls")fromHost(m)}};
+  conn={open:true,send:m=>fromPlayer("host",me,m,code)};
+  conn.send({type:"hello",name:$("name").value.trim()||"Host"});
+ });
  peer.on("error",e=>{say("Connection error: "+e.type);$("host").disabled=$("join").disabled=false});
  peer.on("disconnected",()=>peer.reconnect());
  peer.on("connection",c=>{
   let key;
   c.on("data",m=>{
+   if(m.type==="hello")key="r:"+m.key;
+   fromPlayer(key,c,m,code);
+  });
+  c.on("close",roster);
+ });
+};
+function fromPlayer(key,c,m,code){
    if(m.type==="hello"){
-    key=String(m.key);
     const p=players.get(key)||{card:makeCard()};
     p.name=String(m.name).slice(0,20); p.conn=c; players.set(key,p);
     c.send({type:"state",card:p.card,called,locked:!!p.locked}); roster();
@@ -175,14 +187,11 @@ $("host").onclick=()=>{
     const text=wins(p.card)?p.name+" wins with BINGO! 🎉":p.name+" called bingo, but it’s not a line yet.";
     send({type:"note",text}); say("Room code: "+code+" · "+text);
    }
-  });
-  c.on("close",roster);
- });
-};
+}
 $("draw").onclick=()=>{
  const left=Array.from({length:75},(_,i)=>i+1).filter(n=>!called.includes(n));
  if(!left.length||!canDraw())return;
- called.push(left[Math.random()*left.length|0]); showCalls(); send({type:"calls",called});
+ called.push(left[Math.random()*left.length|0]); showCalls(); $("shuffle").hidden=true; send({type:"calls",called});
 };
 $("again").onclick=()=>{
  called=[]; showCalls();
@@ -200,6 +209,11 @@ function drawCard(card){
   $("card").append(b);
  });
 }
+function fromHost(m){
+ if(m.type==="state"){called=m.called;marks=new Set();drawCard(m.card);showCalls();setPick(m.locked)}
+ if(m.type==="calls"){called=m.called;showCalls();$("shuffle").hidden=called.length>0}
+ if(m.type==="note")say(m.text);
+}
 $("join").onclick=()=>{
  const name=$("name").value.trim(), code=$("code").value.trim().toUpperCase();
  if(!name||code.length!==5)return say("Enter your name and the 5-character room code.");
@@ -212,11 +226,7 @@ $("join").onclick=()=>{
  peer.on("open",()=>{
   conn=peer.connect(PREFIX+code,{reliable:true});
   conn.on("open",()=>{enter("playBox");say("In room "+code);conn.send({type:"hello",name,key})});
-  conn.on("data",m=>{
-   if(m.type==="state"){called=m.called;marks=new Set();drawCard(m.card);showCalls();setPick(m.locked)}
-   if(m.type==="calls"){called=m.called;showCalls();$("shuffle").hidden=called.length>0}
-   if(m.type==="note")say(m.text);
-  });
+  conn.on("data",fromHost);
   conn.on("close",()=>fail("Lost the host. Press Join room to try again."));
  });
 };
