@@ -53,6 +53,15 @@ input{width:100%;box-sizing:border-box;margin-bottom:8px}
 </div>
 </main>
 <script>
+/* METERED TURN credential (visible to anyone who opens this page) */
+const TURN_USER = "f26a7f5fa97078b83b459b9a";
+const TURN_PASS = "sFlKomIqiBrT8rpo";
+
+function peerOptions(){
+ const urls=["turn:global.relay.metered.ca:80","turn:global.relay.metered.ca:80?transport=tcp",
+  "turn:global.relay.metered.ca:443","turns:global.relay.metered.ca:443?transport=tcp"];
+ return {config:{iceServers:[{urls:"stun:stun.relay.metered.ca:80"},{urls,username:TURN_USER,credential:TURN_PASS}]}};
+}
 const $=id=>document.getElementById(id), PREFIX="peerbingo-v1-";
 const say=t=>$("status").textContent=t;
 const label=n=>"BINGO"[Math.floor((n-1)/15)]+n;
@@ -152,10 +161,10 @@ const roster=()=>{
  updateDraw();
 };
 
-$("host").onclick=()=>{
+$("host").onclick=async()=>{
  const code=Array.from({length:5},()=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.random()*31|0]).join("");
  $("host").disabled=$("join").disabled=true; say("Creating room…");
- const peer=new Peer(PREFIX+code);
+ const peer=new Peer(PREFIX+code,peerOptions());
  peer.on("open",()=>{
   if(conn)return;
   enter("hostBox");$("hostBar").hidden=false;enter("playBox");say("Room code: "+code);
@@ -214,13 +223,13 @@ function fromHost(m){
  if(m.type==="calls"){called=m.called;showCalls();$("shuffle").hidden=called.length>0}
  if(m.type==="note")say(m.text);
 }
-$("join").onclick=()=>{
+$("join").onclick=async()=>{
  const name=$("name").value.trim(), code=$("code").value.trim().toUpperCase();
  if(!name||code.length!==5)return say("Enter your name and the 5-character room code.");
  const key=sessionStorage.getItem("bingoKey")||Math.random().toString(36).slice(2);
  sessionStorage.setItem("bingoKey",key);
  $("host").disabled=$("join").disabled=true; say("Joining…");
- const peer=new Peer();
+ const peer=new Peer(peerOptions());
  const fail=t=>{say(t);peer.destroy();$("lobby").hidden=false;$("host").disabled=$("join").disabled=false};
  peer.on("error",e=>fail(e.type==="peer-unavailable"?"Room not found.":"Connection error: "+e.type));
  peer.on("open",()=>{
